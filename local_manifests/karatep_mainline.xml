@@ -82,6 +82,7 @@
   <remove-project name="platform/prebuilts/clang/host/darwin-x86" />
   <remove-project name="platform/prebuilts/go/darwin-x86" />
   <remove-project name="platform/prebuilts/rust-toolchain/darwin" />
+  <remove-project name="platform/prebuilts/abi-dumps/ndk" />
   <remove-project name="platform/pdk" />
 
   <!-- Unused x86/x86_64 WebView APKs (paired with apply_patches.py os_pickup.bp trim) -->
