@@ -40,9 +40,9 @@ def patch_soong_memory(root: Path) -> None:
     old_env = '\t\t\tninjaEnv.Set("TOP", os.Getenv("TOP"))'
     new_env = (
         '\t\t\tninjaEnv.Set("TOP", os.Getenv("TOP"))\n'
-        '\t\t\tninjaEnv.Set("GOGC", "10")\n'
-        '\t\t\tninjaEnv.Set("GOMEMLIMIT", "8GiB")\n'
-        '\t\t\tninjaEnv.Set("GOMAXPROCS", "1")'
+        '\t\t\tninjaEnv.Set("GOGC", "40")\n'
+        '\t\t\tninjaEnv.Set("GOMEMLIMIT", "24GiB")\n'
+        '\t\t\tninjaEnv.Set("GOMAXPROCS", "2")'
     )
     replace_optional(soong_go, old_env, new_env, 'ninjaEnv.Set("GOGC"')
 
