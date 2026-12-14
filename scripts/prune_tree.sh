@@ -13,7 +13,7 @@ rm -rf prebuilts/*/darwin-x86 prebuilts/*/darwin \
        prebuilts/android-emulator/linux-x86_64 \
        prebuilts/abi-dumps/vndk/*/ \
        device/google/cuttlefish_prebuilts/kernel \
-       developers pdk
+       pdk
 
 rm -rf hardware/qcom-caf/msm8953 hardware/qcom-caf/msm8996 hardware/qcom-caf/msm8998 \
        hardware/qcom-caf/sdm660 hardware/qcom-caf/sdm845 hardware/qcom-caf/sm8150 \
