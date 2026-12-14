@@ -5,8 +5,7 @@ ROM_DIR="${1:?Usage: prune_tree.sh <rom_dir>}"
 cd "$ROM_DIR"
 
 echo "==> Pruning unused directories and superseded toolchains..."
-rm -rf prebuilts/*/darwin-x86 prebuilts/*/darwin \
-       prebuilts/clang/host/darwin-x86 \
+rm -rf prebuilts/clang/host/darwin-x86 \
        prebuilts/gcc/darwin-x86 prebuilts/gdb/darwin-x86 prebuilts/python/darwin-x86 \
        prebuilts/rust-toolchain/darwin \
        prebuilts/android-emulator/darwin-x86_64 \
