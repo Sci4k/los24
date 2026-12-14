@@ -22,13 +22,17 @@ rm -rf hardware/qcom-caf/msm8953 hardware/qcom-caf/msm8996 hardware/qcom-caf/msm
 
 if [[ -f vendor/lineage/tools/get_clang_version.py ]]; then
     ACTIVE_CLANG="$(python3 vendor/lineage/tools/get_clang_version.py 2>/dev/null || true)"
+    BINDGEN_CLANG=""
+    if [[ -f build/soong/rust/bindgen.go ]]; then
+        BINDGEN_CLANG="$(sed -nE 's/^[[:space:]]*bindgenClangVersion[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' build/soong/rust/bindgen.go 2>/dev/null | head -n1 || true)"
+    fi
     if [[ -n "$ACTIVE_CLANG" ]] && [[ -d "prebuilts/clang/host/linux-x86/$ACTIVE_CLANG" ]]; then
-        echo "==> Pruning unused host Clang toolchains (keeping ${ACTIVE_CLANG}, clang-stable, libncurses.so.5)..."
+        echo "==> Pruning unused host Clang toolchains (keeping ${ACTIVE_CLANG}, ${BINDGEN_CLANG:-none}, clang-stable, libncurses.so.5)..."
         for d in prebuilts/clang/host/linux-x86/clang-*; do
             [[ -d "$d" ]] || continue
             base="$(basename "$d")"
             case "$base" in
-                "$ACTIVE_CLANG"|clang-stable) ;;
+                "$ACTIVE_CLANG"|"${BINDGEN_CLANG:-__none__}"|clang-stable) ;;
                 clang-3289846)
                     find "$d" -mindepth 1 -maxdepth 1 ! -name lib64 -exec rm -rf {} +
                     if [[ -d "$d/lib64" ]]; then
