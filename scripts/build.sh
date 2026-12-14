@@ -53,7 +53,6 @@ export CCACHE_COMPILERCHECK=content
 export CCACHE_SLOPPINESS=time_macros,include_file_mtime,file_macro
 export CCACHE_NOHASHDIR=1
 export CLANG_DEFAULT_DEBUG_LEVEL=debug_level_0
-export WITHOUT_CHECK_API=true
 export SKIP_ABI_CHECKS=true
 
 if [[ "$USE_CCACHE" == "1" ]] && [[ -n "$CCACHE_EXEC" ]]; then
