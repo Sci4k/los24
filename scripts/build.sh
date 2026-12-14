@@ -71,9 +71,9 @@ fi
 NPROC="$(nproc --all)"
 JOBS="${NPROC}"
 export _JAVA_OPTIONS="${_JAVA_OPTIONS:--Xmx3g}"
-export GOGC="${GOGC:-25}"
-export GOMEMLIMIT="${GOMEMLIMIT:-12GiB}"
-export GOMAXPROCS="${GOMAXPROCS:-2}"
+export GOGC="${GOGC:-10}"
+export GOMEMLIMIT="${GOMEMLIMIT:-8GiB}"
+export GOMAXPROCS="${GOMAXPROCS:-1}"
 echo "==> Building with -j${JOBS} (nproc=${NPROC}), _JAVA_OPTIONS=${_JAVA_OPTIONS}, GOGC=${GOGC}, GOMEMLIMIT=${GOMEMLIMIT}, GOMAXPROCS=${GOMAXPROCS}"
 free -h || true
 
@@ -119,6 +119,9 @@ if [[ -f /swapfile_soong ]]; then
     sudo swapoff /swapfile_soong
     sudo rm -f /swapfile_soong
     echo "==> Reclaimed /swapfile_soong (maximizing disk headroom for Ninja/packaging):"
+    export GOGC=25
+    export GOMEMLIMIT=10GiB
+    export GOMAXPROCS=2
     free -h || true
     df -h .
 fi

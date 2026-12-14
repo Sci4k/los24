@@ -135,7 +135,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" /home/runner/los24
           df -h
 
-      - name: Configure zram (8G zstd in RAM, no disk swap until after sync)
+      - name: Configure zram (6G zstd in RAM, no disk swap until after sync)
         run: |
           df -h / /mnt || true
           sudo swapoff -a || true
@@ -146,10 +146,10 @@ jobs:
             if [ -e /sys/block/zram0/comp_algorithm ] && grep -qw zstd /sys/block/zram0/comp_algorithm 2>/dev/null; then
               echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
             fi
-            if echo 8G | sudo tee /sys/block/zram0/disksize >/dev/null &&
+            if echo 6G | sudo tee /sys/block/zram0/disksize >/dev/null &&
                sudo mkswap /dev/zram0 >/dev/null &&
                sudo swapon -p 100 /dev/zram0; then
-              echo "8G zstd zram active"
+              echo "6G zstd zram active"
             else
               echo "zram setup failed; resetting zram0 (disk swap fallback will run after sync)"
               sudo swapoff /dev/zram0 2>/dev/null || true
@@ -314,12 +314,12 @@ jobs:
           bash "${{ github.workspace }}/scripts/prune_tree.sh" /home/runner/los24
           python3 "${{ github.workspace }}/scripts/apply_patches.py" /home/runner/los24
 
-      - name: Configure split swapfiles for Soong (2G/6G base + 10G temporary)
+      - name: Configure split swapfiles for Soong (4G/6G base + 24G temporary)
         run: |
           if grep -qw '/dev/zram0' /proc/swaps 2>/dev/null; then
-            BASE_SWAP_GB=2
+            BASE_SWAP_GB=4
           else
-            BASE_SWAP_GB=6
+            BASE_SWAP_GB=8
           fi
           create_swapfile() {
             local path="$1"
@@ -336,7 +336,7 @@ jobs:
             sudo swapon -p "$prio" "$path"
           }
           create_swapfile /swapfile "${BASE_SWAP_GB}" 10
-          create_swapfile /swapfile_soong 10 5
+          create_swapfile /swapfile_soong 24 5
           free -h
           swapon --show
           df -h /
