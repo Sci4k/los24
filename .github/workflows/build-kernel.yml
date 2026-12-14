@@ -42,8 +42,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ca-certificates ccache clang curl \
             device-tree-compiler dwarves flex gcc-aarch64-linux-gnu git \
-            libelf-dev libssl-dev lld llvm make xz-utils zip zstd \
-            python-is-python3
+            libdw-dev libelf-dev libssl-dev lld llvm make xz-utils zip zstd \
+            python-is-python3 zlib1g-dev
           sudo rm -rf /var/lib/apt/lists/*
 
       - name: Restore kernel ccache
