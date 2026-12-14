@@ -108,7 +108,6 @@
   <remove-project name="LineageOS/android_vendor_qcom_opensource_display-intf" />
   <remove-project name="LineageOS/android_device_qcom_sepolicy" />
   <remove-project name="LineageOS/android_device_qcom_sepolicy_vndr" />
-  <remove-project name="LineageOS/android_hardware_google_pixel" />
   <remove-project name="LineageOS/android_hardware_google_pixel-sepolicy" />
   <remove-project name="LineageOS/android_device_lineage_atv" />
   <remove-project name="LineageOS/android_device_lineage_car" />
