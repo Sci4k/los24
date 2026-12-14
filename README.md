@@ -15,7 +15,7 @@ Bring-up manifest, helper scripts, and GitHub Actions CI workflows for **Lenovo 
 
 1. `build-lk2nd.yml` — builds standalone `lk2nd-msm8952.img` including `msm8937-lenovo-karatep.dtb`.
 2. `build-kernel.yml` — standalone LLVM Linux kernel + DTB + module check (`msm8937-lenovo-karatep.dtb` and `panel-lenovo-karatep-*.ko`).
-3. `build-lineage-24.0.yml` — full LineageOS 24.0 ROM/partition build (`bootimage`, `recoveryimage`, `vendorimage`, `systemimage`, `bacon`) with zram, swap, and ccache tuning for GitHub runners.
+3. `build-lineage-24.0.yml` — full LineageOS 24.0 ROM/partition build (`bootimage`, `recoveryimage`, `vendorimage`, `systemimage`, `bacon`) tuned for `146 GiB` GitHub runners (pre-sync `<remove-project>` pruning + post-sync unused Clang/Rust/emulator pruning, `-g0` across C/C++/ART/Rust, `8G` zstd zram + `2G` base + `10G` temporary Soong swap, and `use_ccache: auto` disabling ccache on `systemimage`/`bacon`).
 4. `package-twrp-zip.yml` — packages `boot.img`, `vendor.raw.gz` (`preload`), and `system.raw.gz` (`system`) into `lineageos-24.0-karatep_mainline.zip`.
 
 ## Notes

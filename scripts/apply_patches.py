@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply LineageOS 24.0 Soong ABI-check bypass and memory limit patches for CI runners."""
+"""Apply LineageOS 24.0 CI patches for Soong limits, debug-info stripping, and WebView arches."""
 
 from pathlib import Path
 import sys
@@ -47,10 +47,65 @@ def patch_soong_memory(root: Path) -> None:
     replace_optional(soong_go, old_env, new_env, 'ninjaEnv.Set("GOGC"')
 
 
+def patch_debug_bloat(root: Path) -> None:
+    """Strip DWARF debug info bloat from ART and Rust to keep out/ within 146 GiB CI runners."""
+    art_bp = root / "art/build/Android.bp"
+    old_art = '        "-fno-rtti",\n        "-ggdb3",'
+    new_art = '        "-fno-rtti",\n        "-g0",'
+    replace_optional(art_bp, old_art, new_art, new_art)
+
+    rust_go = root / "build/soong/rust/config/global.go"
+    old_rust_dbg = '\t\t"-C debuginfo=2",'
+    new_rust_dbg = '\t\t"-C debuginfo=0",'
+    replace_optional(rust_go, old_rust_dbg, new_rust_dbg, new_rust_dbg)
+
+    old_rust_prof = (
+        '\t\t"-C panic=abort",\n'
+        "\t\t// Generate additional debug info for AutoFDO\n"
+        '\t\t"-Z debug-info-for-profiling",'
+    )
+    new_rust_prof = (
+        '\t\t"-C panic=abort",\n'
+        "\t\t// Profiling debug info disabled for CI disk space"
+    )
+    replace_optional(
+        rust_go,
+        old_rust_prof,
+        new_rust_prof,
+        "// Profiling debug info disabled for CI disk space",
+    )
+
+
+def patch_webview_arches(root: Path) -> None:
+    """Drop removed x86/x86_64 WebView prebuilts from external/chromium-webview Android.bp."""
+    webview_bp = root / "external/chromium-webview/patches/os_pickup.bp"
+    old_wv = (
+        "        arm64: {\n"
+        '            apk: "prebuilt/arm64/webview.apk",\n'
+        "        },\n"
+        "        x86: {\n"
+        '            apk: "prebuilt/x86/webview.apk",\n'
+        "        },\n"
+        "        x86_64: {\n"
+        '            apk: "prebuilt/x86_64/webview.apk",\n'
+        "        },\n"
+        "    },"
+    )
+    new_wv = (
+        "        arm64: {\n"
+        '            apk: "prebuilt/arm64/webview.apk",\n'
+        "        },\n"
+        "    },"
+    )
+    replace_optional(webview_bp, old_wv, new_wv, new_wv)
+
+
 def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     patch_soong_abi(root)
     patch_soong_memory(root)
+    patch_debug_bloat(root)
+    patch_webview_arches(root)
     return 0
 
 
