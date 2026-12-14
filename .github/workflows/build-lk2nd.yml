@@ -1,0 +1,55 @@
+name: Build lk2nd (karatep / msm8952)
+
+on:
+  workflow_dispatch:
+    inputs:
+      lk2nd_repo:
+        description: "lk2nd repository (owner/repo)"
+        required: true
+        default: "mohamed4k-1/android_external_lk2nd"
+        type: string
+      lk2nd_branch:
+        description: "lk2nd branch"
+        required: true
+        default: "lineage-24.0"
+        type: string
+
+jobs:
+  build_lk2nd:
+    name: Build lk2nd-msm8952
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates device-tree-compiler gcc-arm-none-eabi git make python3
+          sudo rm -rf /var/lib/apt/lists/*
+
+      - name: Checkout lk2nd
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.inputs.lk2nd_repo || 'mohamed4k-1/android_external_lk2nd' }}
+          ref: ${{ github.event.inputs.lk2nd_branch || 'lineage-24.0' }}
+          path: lk2nd
+
+      - name: Build lk2nd-msm8952
+        run: |
+          cd lk2nd
+          make -j"$(nproc)" \
+            TOOLCHAIN_PREFIX=arm-none-eabi- \
+            OSVERSION_IN_BOOTIMAGE=1 \
+            lk2nd-msm8952
+          ls -lh build-lk2nd-msm8952/lk2nd.img
+          test -f build-lk2nd-msm8952/lk2nd/device/dts/msm8952/msm8937-lenovo-karatep.dtb
+
+      - name: Upload lk2nd image artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lk2nd-msm8952-${{ github.run_id }}
+          path: |
+            lk2nd/build-lk2nd-msm8952/lk2nd.img
+            lk2nd/build-lk2nd-msm8952/lk2nd/device/dts/msm8952/msm8937-lenovo-karatep.dtb

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="Mainline"
+          fetch="https://github.com/me-cafebabe-aosp-mainline"
+          revision="lineage-24.0" />
+
+  <remote name="Mainline-dep-AOSP"
+          fetch="https://android.googlesource.com"
+          revision="android17-release" />
+
+  <remote name="Mainline-dep-LineageOS"
+          fetch="https://github.com/LineageOS"
+          revision="lineage-24.0" />
+
+  <remote name="mohamed4k-1"
+          fetch="https://github.com/mohamed4k-1"
+          revision="lineage-24.0" />
+
+  <!-- Apps & Boot manager -->
+  <project path="packages/apps/DisplayModes" name="android_packages_apps_DisplayModes" groups="mainline" remote="Mainline" />
+  <project path="prebuilts/bootmgr" name="android_prebuilts_bootmgr" groups="mainline" remote="Mainline" revision="master" />
+
+  <!-- Graphics & HALs -->
+  <project path="external/drm_hwcomposer-upstream" name="android_external_drm_hwcomposer-upstream" groups="mainline" remote="Mainline" />
+  <project path="external/libdisplay-info-upstream" name="android_external_libdisplay-info-upstream" groups="mainline" remote="Mainline" />
+  <project path="external/libdrm-upstream" name="android_external_libdrm-upstream" groups="mainline" remote="Mainline" />
+  <project path="external/mesa" name="android_external_mesa" groups="mainline" remote="Mainline" />
+  <project path="external/minigbm-upstream" name="android_external_minigbm-upstream" groups="mainline" remote="Mainline" />
+  <project path="prebuilts/mesa-build-dep" name="android_prebuilts_mesa-build-dep" groups="mainline" remote="Mainline" />
+
+  <!-- Mainline Hardware Dependencies -->
+  <project path="external/mainline-hw-deps/alsa-lib" name="android_external_alsa-lib" groups="mainline,mainline_external" remote="Mainline" revision="lineage-24.0" />
+  <project path="external/mainline-hw-deps/alsa-ucm-conf" name="android_external_alsa-ucm-conf" groups="mainline,mainline_external" remote="Mainline" revision="lineage-24.0" />
+  <project path="external/mainline-hw-deps/glib" name="android_external_glib" groups="mainline,mainline_external" remote="Mainline" revision="main" />
+  <project path="external/mainline-hw-deps/libqmi" name="android_external_libqmi" groups="mainline,mainline_external" remote="Mainline" revision="main" />
+  <project path="external/mainline-hw-deps/libqrtr-glib" name="android_external_libqrtr-glib" groups="mainline,mainline_external" remote="Mainline" revision="main" />
+  <project path="external/mainline-hw-deps/libssc" name="android_external_libssc" groups="mainline,mainline_external" remote="Mainline" revision="main" />
+  <project path="external/mainline-hw-deps/protobuf-c" name="android_external_protobuf-c" groups="mainline,mainline_external" remote="Mainline" revision="master" />
+  <project path="external/libqrencode" name="android_external_libqrencode" groups="mainline,mainline_external" remote="Mainline" revision="master" />
+  <project path="external/tinyhal" name="android_external_tinyhal" groups="mainline,mainline_dep_lineageos" remote="Mainline-dep-LineageOS" />
+  <project path="hardware/intel/sensors-iio" name="android_hardware_intel_sensors-iio" groups="mainline,mainline_dep_lineageos" remote="Mainline-dep-LineageOS" />
+
+  <!-- Common Mainline & Qualcomm Trees -->
+  <project path="device/mainline/common" name="android_device_mainline_common" groups="mainline" remote="Mainline" />
+  <project path="device/mainline/qcom-common" name="android_device_mainline_qcom-common" groups="mainline,mainline_device_qcom" remote="Mainline" />
+  <project path="external/linux-firmware-mainline" name="android_external_linux-firmware-mainline" groups="mainline" remote="Mainline" />
+  <project path="hardware/mainline/common" name="android_hardware_mainline_common" groups="mainline" remote="Mainline" />
+  <project path="hardware/mainline/qcom" name="android_hardware_mainline_qcom" groups="mainline" remote="Mainline" />
+  <project path="hardware/sony/timekeep" name="android_hardware_sony_timekeep" groups="mainline,mainline_device_qcom" remote="Mainline" />
+  <project path="kernel/mainline/configs" name="android_kernel_mainline_configs" groups="mainline" remote="Mainline" />
+  <project path="vendor/mainline" name="android_vendor_mainline" groups="mainline" remote="Mainline" />
+
+  <!-- Lenovo K6 Note (karatep) Mainline -->
+  <project path="device/lenovo/karatep_mainline" name="android_device_lenovo_karatep_mainline" remote="mohamed4k-1" revision="lineage-24.0" />
+  <project path="external/lk2nd" name="android_external_lk2nd" remote="mohamed4k-1" revision="lineage-24.0" />
+  <project path="kernel/mainline/msm89x7-mainline" name="linux" remote="mohamed4k-1" revision="msm89x7/7.1.3" clone-depth="1" />
+</manifest>
