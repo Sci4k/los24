@@ -69,12 +69,18 @@ if [[ "$WITH_DEXPREOPT_FLAG" == "false" ]]; then
 fi
 
 NPROC="$(nproc --all)"
-JOBS="${NPROC}"
-export _JAVA_OPTIONS="${_JAVA_OPTIONS:--Xmx3g}"
+if [[ "$NPROC" -gt 2 ]]; then
+    JOBS="$((NPROC - 1))"
+else
+    JOBS="${NPROC}"
+fi
+export SOONG_NINJA="${SOONG_NINJA:-ninja}"
+export NINJA_HIGHMEM_NUM_JOBS="${NINJA_HIGHMEM_NUM_JOBS:-1}"
+export _JAVA_OPTIONS="${_JAVA_OPTIONS:--Xmx2g}"
 export GOGC="${GOGC:-10}"
 export GOMEMLIMIT="${GOMEMLIMIT:-8GiB}"
 export GOMAXPROCS="${GOMAXPROCS:-1}"
-echo "==> Building with -j${JOBS} (nproc=${NPROC}), _JAVA_OPTIONS=${_JAVA_OPTIONS}, GOGC=${GOGC}, GOMEMLIMIT=${GOMEMLIMIT}, GOMAXPROCS=${GOMAXPROCS}"
+echo "==> Building with -j${JOBS} (nproc=${NPROC}), SOONG_NINJA=${SOONG_NINJA}, NINJA_HIGHMEM_NUM_JOBS=${NINJA_HIGHMEM_NUM_JOBS}, _JAVA_OPTIONS=${_JAVA_OPTIONS}, GOGC=${GOGC}, GOMEMLIMIT=${GOMEMLIMIT}, GOMAXPROCS=${GOMAXPROCS}"
 free -h || true
 
 set +u
