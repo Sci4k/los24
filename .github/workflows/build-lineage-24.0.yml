@@ -203,10 +203,28 @@ jobs:
           mkdir -p .repo/local_manifests
           cp "${{ github.workspace }}/local_manifests/karatep_mainline.xml" .repo/local_manifests/karatep_mainline.xml
 
-          repo list -p | sort -u > /tmp/all_projects.list
+          repo manifest -o /tmp/init_manifest.xml
+          python3 - /tmp/init_manifest.xml /tmp/all_projects.list << 'PY'
+          import sys, xml.etree.ElementTree as ET
+          tree = ET.parse(sys.argv[1])
+          paths = set()
+          for proj in tree.getroot().findall("project"):
+              groups = set(proj.attrib.get("groups", "").split(",")) - {""}
+              if "notdefault" in groups or "platform-darwin" in groups or ("darwin" in groups and "linux" not in groups):
+                  continue
+              paths.add(proj.attrib.get("path", proj.attrib["name"]))
+          with open(sys.argv[2], "w", encoding="utf-8") as f:
+              for p in sorted(paths):
+                  f.write(p + "\n")
+          PY
+          if [ "$(wc -l < /tmp/all_projects.list)" -lt 500 ]; then
+            echo "ERROR: resolved project list unexpectedly small ($(wc -l < /tmp/all_projects.list) projects)" >&2
+            exit 1
+          fi
           grep -E '^(prebuilts/|vendor/lineage$|build/soong$)' /tmp/all_projects.list > /tmp/batch1.list || true
           grep -E '^external/' /tmp/all_projects.list | grep -vxF -f /tmp/batch1.list > /tmp/batch2.list || true
           grep -vxF -f /tmp/batch1.list /tmp/all_projects.list | grep -vxF -f /tmp/batch2.list > /tmp/batch3.list || true
+          echo "Manifest project counts: total=$(wc -l < /tmp/all_projects.list) batch1=$(wc -l < /tmp/batch1.list) batch2=$(wc -l < /tmp/batch2.list) batch3=$(wc -l < /tmp/batch3.list)"
           : > /tmp/pinned_revs.tsv
 
           sync_chunk() {
@@ -261,6 +279,10 @@ jobs:
           echo "==> Sync Batch 3 (remaining projects)..."
           sync_list_file /tmp/batch3.list
           df -h .
+          if [ ! -f build/envsetup.sh ]; then
+            echo "ERROR: build/envsetup.sh missing after staged sync!" >&2
+            exit 1
+          fi
 
           echo "==> Capturing pinned manifest snapshot and removing .repo before swapfile creation..."
           repo manifest -o .build-manifest-snapshot.xml
