@@ -135,12 +135,11 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" /home/runner/los24
           df -h
 
-      - name: Configure zram and split swapfiles (8G zstd zram + 2G base + 10G temporary for Soong)
+      - name: Configure zram (8G zstd in RAM, no disk swap until after sync)
         run: |
           df -h / /mnt || true
           sudo swapoff -a || true
           sudo rm -f /swapfile /swapfile_soong
-          BASE_SWAP_GB=6
           if sudo modprobe zram 2>/dev/null && [ -b /dev/zram0 ]; then
             sudo swapoff /dev/zram0 2>/dev/null || true
             echo 1 | sudo tee /sys/block/zram0/reset >/dev/null 2>&1 || true
@@ -150,32 +149,15 @@ jobs:
             if echo 8G | sudo tee /sys/block/zram0/disksize >/dev/null &&
                sudo mkswap /dev/zram0 >/dev/null &&
                sudo swapon -p 100 /dev/zram0; then
-              BASE_SWAP_GB=2
+              echo "8G zstd zram active"
             else
-              echo "zram setup failed; resetting zram0 and falling back to 6G persistent swapfile"
+              echo "zram setup failed; resetting zram0 (disk swap fallback will run after sync)"
               sudo swapoff /dev/zram0 2>/dev/null || true
               echo 1 | sudo tee /sys/block/zram0/reset >/dev/null 2>&1 || true
-              BASE_SWAP_GB=6
             fi
           else
-            echo "zram unavailable; falling back to 6G persistent swapfile"
+            echo "zram unavailable (disk swap fallback will run after sync)"
           fi
-          create_swapfile() {
-            local path="$1"
-            local size_gb="$2"
-            local prio="$3"
-            sudo swapoff "$path" 2>/dev/null || true
-            sudo rm -f "$path"
-            if ! sudo fallocate -l "${size_gb}G" "$path"; then
-              sudo rm -f "$path"
-              sudo dd if=/dev/zero of="$path" bs=1M count="$((size_gb * 1024))" status=none
-            fi
-            sudo chmod 600 "$path"
-            sudo mkswap "$path"
-            sudo swapon -p "$prio" "$path"
-          }
-          create_swapfile /swapfile "${BASE_SWAP_GB}" 10
-          create_swapfile /swapfile_soong 10 5
           sudo sysctl -w vm.swappiness=80 vm.page-cluster=0 || true
           free -h
           swapon --show
@@ -214,23 +196,128 @@ jobs:
             ccache-los24-${{ github.event.inputs.device || 'karatep_mainline' }}-
             ccache-los24-karatep_mainline-
 
-      - name: Sync LineageOS 24.0 and mainline trees
+      - name: Sync LineageOS 24.0 and mainline trees (staged with .repo pack pruning)
         run: |
           cd /home/runner/los24
           repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --depth=1 --git-lfs
           mkdir -p .repo/local_manifests
           cp "${{ github.workspace }}/local_manifests/karatep_mainline.xml" .repo/local_manifests/karatep_mainline.xml
-          for attempt in 1 2 3; do
-            if repo sync -c -j6 --force-sync --no-clone-bundle --no-tags --optimized-fetch; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            echo "repo sync failed (attempt $attempt), retrying in 30s..."
-            sleep 30
-          done
+
+          repo list -p | sort -u > /tmp/all_projects.list
+          grep -E '^(prebuilts/|vendor/lineage$|build/soong$)' /tmp/all_projects.list > /tmp/batch1.list || true
+          grep -E '^external/' /tmp/all_projects.list | grep -vxF -f /tmp/batch1.list > /tmp/batch2.list || true
+          grep -vxF -f /tmp/batch1.list /tmp/all_projects.list | grep -vxF -f /tmp/batch2.list > /tmp/batch3.list || true
+          : > /tmp/pinned_revs.tsv
+
+          sync_chunk() {
+            local -a projs=("$@")
+            [ "${#projs[@]}" -gt 0 ] || return 0
+            for attempt in 1 2 3; do
+              if repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch "${projs[@]}"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
+              echo "repo sync failed (attempt $attempt), retrying in 30s..."
+              sleep 30
+            done
+            for p in "${projs[@]}"; do
+              if [ -e "$p/.git" ]; then
+                printf '%s\t%s\n' "$p" "$(git -C "$p" rev-parse HEAD)" >> /tmp/pinned_revs.tsv
+              fi
+            done
+          }
+
+          purge_repo_objects() {
+            find .repo/projects .repo/project-objects -path '*/objects/pack/*' -delete 2>/dev/null || true
+            find .repo/projects .repo/project-objects -path '*/objects/[0-9a-f][0-9a-f]' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+            find .repo/projects .repo/project-objects -path '*/lfs/objects/*' -delete 2>/dev/null || true
+          }
+
+          sync_list_file() {
+            local list_file="$1"
+            [ -s "$list_file" ] || return 0
+            local chunk_dir
+            chunk_dir="$(mktemp -d)"
+            split -l 250 "$list_file" "$chunk_dir/c_"
+            for cf in "$chunk_dir"/c_*; do
+              mapfile -t chunk_projs < "$cf"
+              sync_chunk "${chunk_projs[@]}"
+              purge_repo_objects
+            done
+            rm -rf "$chunk_dir"
+          }
+
+          echo "==> Sync Batch 1 (prebuilts, build/soong, vendor/lineage)..."
+          sync_list_file /tmp/batch1.list
+          bash "${{ github.workspace }}/scripts/prune_tree.sh" /home/runner/los24
+          df -h .
+
+          echo "==> Sync Batch 2 (external)..."
+          sync_list_file /tmp/batch2.list
+          df -h .
+
+          echo "==> Sync Batch 3 (remaining projects)..."
+          sync_list_file /tmp/batch3.list
+          df -h .
+
+          echo "==> Capturing pinned manifest snapshot and removing .repo before swapfile creation..."
+          repo manifest -o .build-manifest-snapshot.xml
+          python3 - /tmp/pinned_revs.tsv .build-manifest-snapshot.xml << 'PY'
+          import sys, xml.etree.ElementTree as ET
+          revs = {}
+          with open(sys.argv[1], encoding="utf-8") as f:
+              for line in f:
+                  line = line.rstrip("\n")
+                  if "\t" in line:
+                      p, sha = line.split("\t", 1)
+                      revs[p] = sha
+          tree = ET.parse(sys.argv[2])
+          root = tree.getroot()
+          for proj in root.findall("project"):
+              p = proj.attrib.get("path", proj.attrib["name"])
+              if p in revs:
+                  proj.set("revision", revs[p])
+          tree.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
+          PY
+          rm -rf .repo
+          mkdir -p .repo/repo
+          cat > .repo/repo/repo << 'PY'
+          #!/usr/bin/env python3
+          from pathlib import Path
+          print((Path(__file__).resolve().parents[2] / ".build-manifest-snapshot.xml").read_text(), end="")
+          PY
+          chmod +x .repo/repo/repo
+          bash "${{ github.workspace }}/scripts/prune_tree.sh" /home/runner/los24
           python3 "${{ github.workspace }}/scripts/apply_patches.py" /home/runner/los24
+
+      - name: Configure split swapfiles for Soong (2G/6G base + 10G temporary)
+        run: |
+          if grep -qw '/dev/zram0' /proc/swaps 2>/dev/null; then
+            BASE_SWAP_GB=2
+          else
+            BASE_SWAP_GB=6
+          fi
+          create_swapfile() {
+            local path="$1"
+            local size_gb="$2"
+            local prio="$3"
+            sudo swapoff "$path" 2>/dev/null || true
+            sudo rm -f "$path"
+            if ! sudo fallocate -l "${size_gb}G" "$path"; then
+              sudo rm -f "$path"
+              sudo dd if=/dev/zero of="$path" bs=1M count="$((size_gb * 1024))" status=none
+            fi
+            sudo chmod 600 "$path"
+            sudo mkswap "$path"
+            sudo swapon -p "$prio" "$path"
+          }
+          create_swapfile /swapfile "${BASE_SWAP_GB}" 10
+          create_swapfile /swapfile_soong 10 5
+          free -h
+          swapon --show
+          df -h /
 
       - name: Restore private signing keys (if configured)
         env:
