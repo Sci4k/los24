@@ -121,5 +121,4 @@
   <remove-project name="LineageOS/www" />
   <remove-project name="LineageOS/lineage_wiki" />
   <remove-project name="LineageOS/contributors-cloud-generator" />
-  <remove-project name="LineageOS/scripts" />
 </manifest>
