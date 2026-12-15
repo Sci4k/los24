@@ -169,9 +169,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ccache curl device-tree-compiler flex \
             g++-multilib gcc-arm-none-eabi gcc-multilib git git-lfs gnupg gperf imagemagick \
-            lib32z1-dev libdw-dev libelf-dev libncurses-dev libsdl1.2-dev libssl-dev \
+            kmod lib32z1-dev libdw-dev libelf-dev libncurses-dev libsdl1.2-dev libssl-dev \
             libxml2 libxml2-utils lz4 lzop pngcrush python-is-python3 \
-            python3-ply python3-yaml rsync schedtool squashfs-tools xsltproc \
+            python3-mako python3-packaging python3-ply python3-yaml rsync schedtool squashfs-tools xsltproc \
             zip zlib1g-dev zstd
           sudo rm -rf /var/lib/apt/lists/*
           sudo apt-get clean
