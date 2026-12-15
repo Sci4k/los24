@@ -98,7 +98,11 @@ run_mka() {
     local hb_pid=$!
     trap "kill ${hb_pid} 2>/dev/null || true" RETURN
     local rc=0
-    if mka -j"${JOBS}" "$@" 2>&1 | python3 -u "${SCRIPT_DIR}/filter_mka_log.py"; then
+    if {
+        renice -n 10 -p "$BASHPID" >/dev/null 2>&1 || true
+        ionice -c 2 -n 7 -p "$BASHPID" >/dev/null 2>&1 || true
+        mka -j"${JOBS}" "$@"
+    } 2>&1 | python3 -u "${SCRIPT_DIR}/filter_mka_log.py"; then
         rc=0
     else
         rc=$?
