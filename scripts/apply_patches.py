@@ -100,12 +100,32 @@ def patch_webview_arches(root: Path) -> None:
     replace_optional(webview_bp, old_wv, new_wv, new_wv)
 
 
+def patch_mesa_freedreno_fallback(root: Path) -> None:
+    """Only allow wrapdb fallbacks in freedreno when freedreno tools are requested.
+
+    libarchive -> libxml-2.0 wrap fallbacks download and build subprojects/libxml2's
+    xmllint against Android's stripped libxml2.vendor.so (via aosp_cross c_link_args),
+    causing missing HTML/debug symbol errors even though freedreno tools are disabled.
+    """
+    freedreno_meson = root / "external/mesa/src/freedreno/meson.build"
+    old_deps = (
+        "dep_libarchive = dependency('libarchive', allow_fallback: true, required: false, disabler : true)\n"
+        "dep_libxml2 = dependency('libxml-2.0', allow_fallback: true, required: false)"
+    )
+    new_deps = (
+        "dep_libarchive = dependency('libarchive', allow_fallback: with_tools.contains('freedreno'), required: false, disabler : true)\n"
+        "dep_libxml2 = dependency('libxml-2.0', allow_fallback: with_tools.contains('freedreno'), required: false)"
+    )
+    replace_optional(freedreno_meson, old_deps, new_deps, "allow_fallback: with_tools.contains('freedreno')")
+
+
 def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     patch_soong_abi(root)
     patch_soong_memory(root)
     patch_debug_bloat(root)
     patch_webview_arches(root)
+    patch_mesa_freedreno_fallback(root)
     return 0
 
 
