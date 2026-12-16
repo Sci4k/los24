@@ -57,7 +57,7 @@ export SKIP_ABI_CHECKS=true
 
 if [[ "$USE_CCACHE" == "1" ]] && [[ -n "$CCACHE_EXEC" ]]; then
     mkdir -p "$CCACHE_DIR"
-    "$CCACHE_EXEC" -M 3.0G >/dev/null
+    "$CCACHE_EXEC" -M "${CCACHE_MAXSIZE:-3.0G}" >/dev/null
     "$CCACHE_EXEC" -o compression=true -o compression_level=6 >/dev/null
     "$CCACHE_EXEC" -s || true
 else
@@ -69,10 +69,12 @@ if [[ "$WITH_DEXPREOPT_FLAG" == "false" ]]; then
 fi
 
 NPROC="$(nproc --all)"
-if [[ "$NPROC" -gt 2 ]]; then
-    JOBS="$((NPROC - 1))"
-else
-    JOBS="${NPROC}"
+if [[ -z "${JOBS:-}" ]]; then
+    if [[ "$NPROC" -gt 2 ]]; then
+        JOBS="$((NPROC - 1))"
+    else
+        JOBS="${NPROC}"
+    fi
 fi
 export SOONG_NINJA="${SOONG_NINJA:-ninja}"
 export NINJA_HIGHMEM_NUM_JOBS="${NINJA_HIGHMEM_NUM_JOBS:-1}"
@@ -109,8 +111,8 @@ run_mka() {
     trap "kill ${hb_pid} 2>/dev/null || true" RETURN
     local rc=0
     if {
-        renice -n 15 -p "$BASHPID" >/dev/null 2>&1 || true
-        ionice -c 3 -p "$BASHPID" >/dev/null 2>&1 || true
+        renice -n "${BUILD_NICE:-15}" -p "$BASHPID" >/dev/null 2>&1 || true
+        ionice -c "${BUILD_IONICE_CLASS:-3}" -p "$BASHPID" >/dev/null 2>&1 || true
         mka -j"${JOBS}" "$@"
     } 2>&1 | python3 -u "${SCRIPT_DIR}/filter_mka_log.py"; then
         rc=0
