@@ -2,6 +2,7 @@
 """Apply LineageOS 24.0 CI patches for Soong limits, debug-info stripping, and WebView arches."""
 
 from pathlib import Path
+import os
 import sys
 
 
@@ -122,7 +123,10 @@ def patch_mesa_freedreno_fallback(root: Path) -> None:
 def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     patch_soong_abi(root)
-    patch_soong_memory(root)
+    if os.environ.get("SKIP_SOONG_MEMORY_PATCH", "") not in ("1", "true", "yes"):
+        patch_soong_memory(root)
+    else:
+        print("[skip] SKIP_SOONG_MEMORY_PATCH set: keeping default Soong Go memory/CPU limits")
     patch_debug_bloat(root)
     patch_webview_arches(root)
     patch_mesa_freedreno_fallback(root)

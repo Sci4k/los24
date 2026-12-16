@@ -1,0 +1,261 @@
+name: Build LineageOS 24.0 (Blacksmith 16vCPU / 64GB)
+
+permissions:
+  contents: write
+  actions: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "Device codename"
+        required: true
+        default: "karatep_mainline"
+        type: choice
+        options:
+          - "karatep_mainline"
+      build_target:
+        description: "Primary Make/Ninja target (e.g. bacon, systemimage, bootimage recoveryimage vendorimage)"
+        required: true
+        default: "bacon"
+        type: string
+      precheck_targets:
+        description: "Optional space-separated targets built first in same out/ before build_target"
+        required: false
+        default: ""
+        type: string
+      build_type:
+        description: "Build variant"
+        required: true
+        default: "userdebug"
+        type: choice
+        options:
+          - "userdebug"
+          - "user"
+          - "eng"
+      with_dexpreopt:
+        description: "Enable dexpreopt (false saves build time & system partition size)"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      use_ccache:
+        description: "Enable ccache (recommended on 750GB Blacksmith disk)"
+        required: true
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+jobs:
+  build:
+    name: Build LineageOS 24.0 on Blacksmith (${{ github.event.inputs.device || 'karatep_mainline' }})
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 200
+
+    steps:
+      - name: Checkout build repo
+        uses: actions/checkout@v4
+
+      - name: Print runner CPU, memory, and disk info
+        run: |
+          lscpu | grep -E "Model name|CPU\(s\)|MHz" || true
+          free -h
+          df -h
+          sudo mkdir -p /home/runner/los24
+          sudo chown -R "$(id -u):$(id -g)" /home/runner/los24
+
+      - name: Install LineageOS 24.0 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl device-tree-compiler flex \
+            g++-multilib gcc-arm-none-eabi gcc-multilib git git-lfs gnupg gperf imagemagick \
+            kmod lib32z1-dev libdw-dev libelf-dev libncurses-dev libsdl1.2-dev libssl-dev \
+            libxml2 libxml2-utils lz4 lzop ninja-build pngcrush python-is-python3 \
+            python3-mako python3-packaging python3-ply python3-yaml rsync schedtool squashfs-tools xsltproc \
+            zip zlib1g-dev zstd
+          sudo rm -rf /var/lib/apt/lists/*
+          mkdir -p ~/bin
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Configure git identity
+        run: |
+          git config --global user.name "${{ github.actor }}"
+          git config --global user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git config --global color.ui false
+
+      - name: Restore ccache
+        if: ${{ github.event.inputs.use_ccache != 'false' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.ccache
+          key: ccache-los24-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-los24-${{ github.event.inputs.device || 'karatep_mainline' }}-
+            ccache-los24-karatep_mainline-
+
+      - name: Sync LineageOS 24.0 and mainline trees
+        run: |
+          cd /home/runner/los24
+          repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --depth=1 --git-lfs
+          mkdir -p .repo/local_manifests
+          cp "${{ github.workspace }}/local_manifests/karatep_mainline.xml" .repo/local_manifests/karatep_mainline.xml
+
+          repo manifest -o /tmp/init_manifest.xml
+          python3 - /tmp/init_manifest.xml /tmp/all_projects.list << 'PY'
+          import sys, xml.etree.ElementTree as ET
+          tree = ET.parse(sys.argv[1])
+          paths = set()
+          for proj in tree.getroot().findall("project"):
+              groups = set(proj.attrib.get("groups", "").split(",")) - {""}
+              if "notdefault" in groups or "platform-darwin" in groups or ("darwin" in groups and "linux" not in groups):
+                  continue
+              paths.add(proj.attrib.get("path", proj.attrib["name"]))
+          with open(sys.argv[2], "w", encoding="utf-8") as f:
+              for p in sorted(paths):
+                  f.write(p + "\n")
+          PY
+          if [ "$(wc -l < /tmp/all_projects.list)" -lt 500 ]; then
+            echo "ERROR: resolved project list unexpectedly small ($(wc -l < /tmp/all_projects.list) projects)" >&2
+            exit 1
+          fi
+
+          chunk_dir="$(mktemp -d)"
+          split -l 300 /tmp/all_projects.list "$chunk_dir/c_"
+          for cf in "$chunk_dir"/c_*; do
+            mapfile -t projs < "$cf"
+            for attempt in 1 2 3; do
+              if repo sync -c -j8 --force-sync --no-clone-bundle --no-tags --optimized-fetch "${projs[@]}"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
+              echo "repo sync failed (attempt $attempt), retrying in 20s..."
+              sleep 20
+            done
+          done
+          rm -rf "$chunk_dir"
+
+          if [ ! -f build/envsetup.sh ]; then
+            echo "ERROR: build/envsetup.sh missing after sync!" >&2
+            exit 1
+          fi
+
+          bash "${{ github.workspace }}/scripts/prune_tree.sh" /home/runner/los24
+          SKIP_SOONG_MEMORY_PATCH=1 python3 "${{ github.workspace }}/scripts/apply_patches.py" /home/runner/los24
+          df -h .
+
+      - name: Restore private signing keys (if configured)
+        env:
+          SIGNING_KEYS_B64: ${{ secrets.SIGNING_KEYS_B64 }}
+        run: |
+          if [ -n "${SIGNING_KEYS_B64:-}" ]; then
+            KEYS_DIR="/home/runner/los24/vendor/lineage-priv/keys"
+            mkdir -p "$KEYS_DIR"
+            chmod 700 "$KEYS_DIR"
+            printf '%s' "$SIGNING_KEYS_B64" | tr -d '\r\n' | base64 -d | tar -xzf - --no-same-owner -C "$KEYS_DIR"
+            test -f "$KEYS_DIR/keys.mk"
+            echo "Restored private signing keys into vendor/lineage-priv/keys."
+          else
+            echo "SIGNING_KEYS_B64 secret not set; falling back to default AOSP testkey."
+          fi
+
+      - name: Build LineageOS 24.0 (${{ github.event.inputs.build_target }})
+        timeout-minutes: 170
+        env:
+          DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
+          PRECHECK_TARGETS: ${{ github.event.inputs.precheck_targets }}
+          BUILD_TARGET: ${{ github.event.inputs.build_target }}
+          BUILD_TYPE: ${{ github.event.inputs.build_type }}
+          WITH_DEXPREOPT_FLAG: ${{ github.event.inputs.with_dexpreopt }}
+          USE_CCACHE: ${{ github.event.inputs.use_ccache || 'true' }}
+          CCACHE_MAXSIZE: "12.0G"
+          JOBS: "16"
+          NINJA_HIGHMEM_NUM_JOBS: "4"
+          _JAVA_OPTIONS: "-Xmx4g"
+          GOGC: "100"
+          GOMEMLIMIT: "52GiB"
+          GOMAXPROCS: "16"
+          BUILD_NICE: "0"
+          BUILD_IONICE_CLASS: "2"
+          BUILD_USERNAME: ${{ github.actor }}
+        run: |
+          bash "${{ github.workspace }}/scripts/build.sh" /home/runner/los24
+
+      - name: Save ccache
+        if: ${{ always() && github.event.inputs.use_ccache != 'false' }}
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.ccache
+          key: ccache-los24-${{ github.event.inputs.device || 'karatep_mainline' }}-${{ github.run_id }}
+
+      - name: Upload error.log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: error-log-${{ github.run_id }}
+          path: /home/runner/los24/out/error.log
+          if-no-files-found: ignore
+
+      - name: Prepare release artifacts
+        if: success()
+        id: artifacts
+        env:
+          DEVICE_CODENAME: ${{ github.event.inputs.device || 'karatep_mainline' }}
+          RAW_TARGET: ${{ github.event.inputs.build_target }}
+        run: |
+          mkdir -p /home/runner/los24/release_out
+          OUT_DIR="/home/runner/los24/out/target/product/${DEVICE_CODENAME}"
+          for f in "$OUT_DIR"/lineage-24*.zip "$OUT_DIR"/boot.img "$OUT_DIR"/recovery.img "$OUT_DIR"/lk2nd.img "$OUT_DIR"/vendor.img "$OUT_DIR"/system.img; do
+            if [ -f "$f" ]; then
+              mv -v "$f" /home/runner/los24/release_out/
+            fi
+          done
+          for f in /home/runner/los24/release_out/*.img; do
+            if [ -f "$f" ] && [ "$(stat -c%s "$f")" -gt 2000000000 ]; then
+              echo "Compressing $(basename "$f") (>2GB) for GitHub Release asset limit..."
+              gzip -1 "$f"
+            fi
+          done
+          TAG_TARGET="$(printf '%s' "$RAW_TARGET" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//;s/-$//')"
+          echo "tag_target=${TAG_TARGET:-custom}" >> "$GITHUB_OUTPUT"
+          if [ -n "$(ls -A /home/runner/los24/release_out 2>/dev/null)" ]; then
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+            ls -lh /home/runner/los24/release_out
+          else
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+            echo "No release images/zips produced."
+          fi
+
+      - name: Publish GitHub Release
+        if: success() && steps.artifacts.outputs.has_files == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event.inputs.device || 'karatep_mainline' }}-${{ steps.artifacts.outputs.tag_target }}-${{ github.run_id }}
+          REL_NAME: "LineageOS 24.0 ${{ github.event.inputs.device || 'karatep_mainline' }} (${{ steps.artifacts.outputs.tag_target }} #${{ github.run_number }})"
+        run: |
+          for attempt in 1 2 3; do
+            if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+              if gh release upload "$TAG_NAME" /home/runner/los24/release_out/* --clobber; then
+                exit 0
+              fi
+            else
+              if gh release create "$TAG_NAME" /home/runner/los24/release_out/* \
+                --target "${{ github.sha }}" \
+                --title "$REL_NAME" \
+                --notes "Built from commit ${{ github.sha }}" \
+                --prerelease; then
+                exit 0
+              fi
+            fi
+            echo "Release publish failed (attempt $attempt), retrying in 10s..."
+            sleep 10
+          done
+          exit 1
