@@ -158,7 +158,7 @@ jobs:
           else
             echo "zram unavailable (disk swap fallback will run after sync)"
           fi
-          sudo sysctl -w vm.swappiness=80 vm.page-cluster=0 || true
+          sudo sysctl -w vm.swappiness=80 vm.page-cluster=0 vm.min_free_kbytes=262144 || true
           free -h
           swapon --show
           df -h /

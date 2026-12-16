@@ -88,7 +88,17 @@ source build/envsetup.sh
 source vendor/lineage/vars/aosp_target_release
 lunch "lineage_${DEVICE_CODENAME}-${aosp_target_release}-${BUILD_TYPE}"
 
+protect_runner_worker() {
+    local pid
+    for pid in $(pgrep -f 'Runner\.(Worker|Listener)' 2>/dev/null || true); do
+        sudo renice -n -10 -p "$pid" >/dev/null 2>&1 || true
+        sudo ionice -c 2 -n 0 -p "$pid" >/dev/null 2>&1 || true
+        printf '%s\n' -900 | sudo tee "/proc/${pid}/oom_score_adj" >/dev/null 2>&1 || true
+    done
+}
+
 run_mka() {
+    protect_runner_worker
     (
         while true; do
             sleep 45
@@ -99,8 +109,8 @@ run_mka() {
     trap "kill ${hb_pid} 2>/dev/null || true" RETURN
     local rc=0
     if {
-        renice -n 10 -p "$BASHPID" >/dev/null 2>&1 || true
-        ionice -c 2 -n 7 -p "$BASHPID" >/dev/null 2>&1 || true
+        renice -n 15 -p "$BASHPID" >/dev/null 2>&1 || true
+        ionice -c 3 -p "$BASHPID" >/dev/null 2>&1 || true
         mka -j"${JOBS}" "$@"
     } 2>&1 | python3 -u "${SCRIPT_DIR}/filter_mka_log.py"; then
         rc=0
