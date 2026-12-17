@@ -36,13 +36,13 @@ def patch_soong_abi(root: Path) -> None:
 
 
 def patch_soong_memory(root: Path) -> None:
-    """Bound Go heap growth and worker threads in soong_build for 16 GiB CI runners."""
+    """Bound Go heap growth and worker threads in soong_build for hosted CI runners."""
     soong_go = root / "build/soong/ui/build/soong.go"
     old_env = '\t\t\tninjaEnv.Set("TOP", os.Getenv("TOP"))'
     new_env = (
         '\t\t\tninjaEnv.Set("TOP", os.Getenv("TOP"))\n'
-        '\t\t\tninjaEnv.Set("GOGC", "40")\n'
-        '\t\t\tninjaEnv.Set("GOMEMLIMIT", "24GiB")\n'
+        '\t\t\tninjaEnv.Set("GOGC", os.Getenv("GOGC"))\n'
+        '\t\t\tninjaEnv.Set("GOMEMLIMIT", os.Getenv("GOMEMLIMIT"))\n'
         '\t\t\tninjaEnv.Set("GOMAXPROCS", "2")'
     )
     replace_optional(soong_go, old_env, new_env, 'ninjaEnv.Set("GOGC"')
