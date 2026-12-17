@@ -365,7 +365,7 @@ jobs:
           BUILD_TYPE: ${{ github.event.inputs.build_type }}
           WITH_DEXPREOPT_FLAG: ${{ github.event.inputs.with_dexpreopt }}
           USE_CCACHE: ${{ github.event.inputs.use_ccache || 'auto' }}
-          JOBS: "2"
+          JOBS: "3"
           BUILD_USERNAME: ${{ github.actor }}
         run: |
           bash "${{ github.workspace }}/scripts/build.sh" /home/runner/los24
