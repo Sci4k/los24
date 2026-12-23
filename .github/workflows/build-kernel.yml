@@ -72,9 +72,12 @@ jobs:
           CCACHE_DIR: /home/runner/.ccache
           CCACHE_MAXSIZE: 4G
         run: |
-          mkdir -p /home/runner/kbuild/out /home/runner/.ccache
+          mkdir -p /home/runner/kbuild/out /home/runner/kbuild/modinst /home/runner/.ccache
           SRC=/home/runner/kbuild/src
           OUT=/home/runner/kbuild/out
+
+          # Prevent trailing '+' from setlocalversion so vermagic matches vendor/lib/modules
+          touch "$SRC/kernel/.scmversion"
 
           # Standalone CI does not download AOSP Rust prebuilts; validate C Binder/ashmem/panel paths here
           # while full ROM CI builds Rust Binder with prebuilts/rust-toolchain.
@@ -106,11 +109,28 @@ jobs:
             ARCH=arm64 \
             LLVM=1 \
             LLVM_IAS=1 \
+            LOCALVERSION="-msm89x7" \
             CC="ccache clang" \
             HOSTCC=clang \
             KBUILD_BUILD_USER="${{ github.actor }}" \
             KBUILD_BUILD_HOST="github-actions" \
             olddefconfig Image.gz "${{ github.event.inputs.dtb_target || 'qcom/msm8937-lenovo-karatep.dtb' }}" modules
+
+          KREL=$(make -s O="$OUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION="-msm89x7" kernelrelease)
+          echo "kernelrelease=$KREL"
+          test "$KREL" = "7.1.3-msm89x7" || { echo "ERROR: unexpected kernelrelease '$KREL'"; exit 1; }
+
+          make -j"$(nproc)" \
+            O="$OUT" \
+            ARCH=arm64 \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            LOCALVERSION="-msm89x7" \
+            INSTALL_MOD_PATH=/home/runner/kbuild/modinst \
+            INSTALL_MOD_STRIP=1 \
+            modules_install
+
+          tar -C /home/runner/kbuild/modinst -czf /home/runner/kbuild/modules-karatep-${{ github.run_id }}.tar.gz lib/modules
 
           echo "=== Validate merged config against common.config ==="
           python3 "$SRC/mainline_configs/utilities/validate_kernel_config.py" \
@@ -118,7 +138,8 @@ jobs:
 
           echo "=== Verify karatep artifacts ==="
           ls -lh "$OUT/arch/arm64/boot/Image.gz" \
-                 "$OUT/arch/arm64/boot/dts/${{ github.event.inputs.dtb_target || 'qcom/msm8937-lenovo-karatep.dtb' }}"
+                 "$OUT/arch/arm64/boot/dts/${{ github.event.inputs.dtb_target || 'qcom/msm8937-lenovo-karatep.dtb' }}" \
+                 "/home/runner/kbuild/modules-karatep-${{ github.run_id }}.tar.gz"
           ls -lh "$OUT"/drivers/gpu/drm/panel/msm89x7-generated/panel-lenovo-karatep-*.ko \
                  "$OUT"/drivers/input/touchscreen/edt-ft5x06.ko
 
@@ -196,13 +217,14 @@ jobs:
           path: /home/runner/.ccache
           key: ccache-k71-los24-${{ github.run_id }}
 
-      - name: Upload kernel Image.gz, DTB, and AnyKernel3 zip
+      - name: Upload kernel Image.gz, DTB, modules, and AnyKernel3 zip
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: kernel-mainline-karatep-${{ github.run_id }}
           path: |
             /home/runner/kbuild/AnyKernel3-karatep-7.1.3-${{ github.run_id }}.zip
+            /home/runner/kbuild/modules-karatep-${{ github.run_id }}.tar.gz
             /home/runner/kbuild/out/arch/arm64/boot/Image.gz
             /home/runner/kbuild/out/arch/arm64/boot/dts/${{ github.event.inputs.dtb_target || 'qcom/msm8937-lenovo-karatep.dtb' }}
             /home/runner/kbuild/out/.config
