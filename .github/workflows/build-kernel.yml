@@ -122,6 +122,73 @@ jobs:
           ls -lh "$OUT"/drivers/gpu/drm/panel/msm89x7-generated/panel-lenovo-karatep-*.ko \
                  "$OUT"/drivers/input/touchscreen/edt-ft5x06.ko
 
+      - name: Package AnyKernel3 zip (lk2nd-aware)
+        if: success()
+        run: |
+          OUT=/home/runner/kbuild/out
+          DTB_TARGET="${{ github.event.inputs.dtb_target || 'qcom/msm8937-lenovo-karatep.dtb' }}"
+          AK3_DIR=/home/runner/kbuild/AnyKernel3
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_DIR"
+          rm -rf "$AK3_DIR/.git" "$AK3_DIR/.github" "$AK3_DIR/README.md"
+
+          cp "$OUT/arch/arm64/boot/Image.gz" "$AK3_DIR/Image.gz"
+          cp "$OUT/arch/arm64/boot/dts/$DTB_TARGET" "$AK3_DIR/dtb"
+
+          cat > "$AK3_DIR/anykernel.sh" <<'EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers (karatep mainline / lk2nd-aware)
+
+          properties() { '
+          kernel.string=karatep-mainline 7.1.3-msm89x7
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=karatep
+          device.name2=karatep_mainline
+          device.name3=K53a48
+          device.name4=K6_Note
+          supported.versions=
+          supported.patchlevels=
+          '; }
+
+          block=/dev/block/by-name/boot;
+          is_slot_device=0;
+          ramdisk_compression=auto;
+          patch_vbmeta_flag=auto;
+
+          . tools/ak3-core.sh;
+
+          # Preserve lk2nd prefix (first 512 KiB) when raw boot partition carries two ANDROID! headers
+          LK2ND_OFFSET=524288
+          LK2ND_PREFIX=/tmp/ak3_lk2nd_prefix.bin
+          RAW_BOOT="$block"
+          INNER_MAGIC=$(dd if="$RAW_BOOT" bs=1 skip="$LK2ND_OFFSET" count=8 2>/dev/null)
+          if [ "$INNER_MAGIC" = "ANDROID!" ]; then
+            ui_print " - Detected lk2nd boot layout at offset 0x80000; preserving lk2nd prefix";
+            dd if="$RAW_BOOT" of="$LK2ND_PREFIX" bs=512 count=1024 2>/dev/null || abort "Failed saving lk2nd prefix";
+            dd if="$RAW_BOOT" of=/tmp/ak3_inner_boot.img bs=512 skip=1024 2>/dev/null || abort "Failed splitting inner boot";
+            block=/tmp/ak3_inner_boot.img;
+          fi;
+
+          split_boot;
+          # Replace kernel + dtb without touching ramdisk (preserves Magisk if installed)
+          flash_boot;
+
+          if [ -f "$LK2ND_PREFIX" ]; then
+            ui_print " - Re-attaching lk2nd prefix and writing back to $RAW_BOOT";
+            cat "$LK2ND_PREFIX" /tmp/ak3_inner_boot.img > /tmp/ak3_full_boot.img || abort "Failed repacking lk2nd boot";
+            dd if=/tmp/ak3_full_boot.img of="$RAW_BOOT" bs=4096 2>/dev/null || abort "Failed flashing lk2nd boot";
+            rm -f "$LK2ND_PREFIX" /tmp/ak3_inner_boot.img /tmp/ak3_full_boot.img;
+          fi;
+          EOF
+
+          cd "$AK3_DIR"
+          ZIP_NAME="AnyKernel3-karatep-7.1.3-${{ github.run_id }}.zip"
+          zip -r9 "/home/runner/kbuild/$ZIP_NAME" ./* -x "*.git*"
+          ls -lh "/home/runner/kbuild/$ZIP_NAME"
+
       - name: Save kernel ccache
         if: always()
         uses: actions/cache/save@v4
@@ -129,12 +196,13 @@ jobs:
           path: /home/runner/.ccache
           key: ccache-k71-los24-${{ github.run_id }}
 
-      - name: Upload kernel Image.gz and DTB
+      - name: Upload kernel Image.gz, DTB, and AnyKernel3 zip
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: kernel-mainline-karatep-${{ github.run_id }}
           path: |
+            /home/runner/kbuild/AnyKernel3-karatep-7.1.3-${{ github.run_id }}.zip
             /home/runner/kbuild/out/arch/arm64/boot/Image.gz
             /home/runner/kbuild/out/arch/arm64/boot/dts/${{ github.event.inputs.dtb_target || 'qcom/msm8937-lenovo-karatep.dtb' }}
             /home/runner/kbuild/out/.config
